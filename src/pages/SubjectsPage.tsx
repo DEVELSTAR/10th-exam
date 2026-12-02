@@ -16,14 +16,14 @@ export default function SubjectsPage() {
   // Add Lesson form
   const [newLessonTitle, setNewLessonTitle] = useState('');
   const [newLessonNum, setNewLessonNum] = useState(1);
+  const [newLessonTotal, setNewLessonTotal] = useState(15);
   const [newLessonPriority, setNewLessonPriority] = useState('medium');
-  const [createDefaults, setCreateDefaults] = useState(true);
 
-  // Add Question Type form (per lesson)
-  const [qFormLessonId, setQFormLessonId] = useState<number | null>(null);
-  const [qName, setQName] = useState('MCQ');
-  const [qTotal, setQTotal] = useState(10);
-  const [qDone, setQDone] = useState(0);
+  // Add Exercise form (for Math or any lesson needing exercises like 1.1, 1.2)
+  const [exFormLessonId, setExFormLessonId] = useState<number | null>(null);
+  const [exName, setExName] = useState('Ex 1.1');
+  const [exTotal, setExTotal] = useState(10);
+  const [exDone, setExDone] = useState(0);
 
   async function load() {
     try {
@@ -71,7 +71,8 @@ export default function SubjectsPage() {
       title: newLessonTitle,
       chapter_number: newLessonNum,
       priority: newLessonPriority,
-      create_default_types: createDefaults,
+      total_questions: newLessonTotal,
+      done_questions: 0,
     });
     setNewLessonTitle('');
     setNewLessonNum((n) => n + 1);
@@ -84,40 +85,56 @@ export default function SubjectsPage() {
     await load();
   }
 
+  async function handleIncrementLesson(lessonId: number, delta: number) {
+    await api.incrementLesson(lessonId, delta);
+    await load();
+  }
+
+  async function handleEditLessonCounts(lessonId: number, currentTotal: number, currentDone: number) {
+    const newTot = prompt('Total questions in this lesson:', String(currentTotal));
+    if (newTot === null || isNaN(Number(newTot))) return;
+    const newDone = prompt('Done questions in this lesson:', String(currentDone));
+    if (newDone === null || isNaN(Number(newDone))) return;
+    await api.updateLesson(lessonId, { total_questions: Number(newTot), done_questions: Number(newDone) });
+    await load();
+  }
+
   async function handleDeleteLesson(lessonId: number) {
-    if (!confirm('Delete this lesson and its question types?')) return;
+    if (!confirm('Delete this lesson?')) return;
     await api.deleteLesson(lessonId);
     await load();
   }
 
-  async function handleAddQuestionType(e: React.FormEvent, lessonId: number) {
+  async function handleAddExercise(e: React.FormEvent, lessonId: number) {
     e.preventDefault();
-    if (!qName.trim()) return;
-    await api.createQuestionType({
+    if (!exName.trim()) return;
+    await api.createExercise({
       lesson_id: lessonId,
-      name: qName,
-      total_questions: qTotal,
-      done_questions: qDone,
+      name: exName,
+      total_questions: exTotal,
+      done_questions: exDone,
     });
-    setQFormLessonId(null);
-    setQName('MCQ');
-    setQTotal(10);
-    setQDone(0);
+    setExFormLessonId(null);
+    setExName('Ex 1.1');
+    setExTotal(10);
+    setExDone(0);
     await load();
   }
 
-  async function handleIncrement(qId: number, delta: number) {
-    await api.incrementQuestionType(qId, delta);
+  async function handleIncrementExercise(exId: number, delta: number) {
+    await api.incrementExercise(exId, delta);
     await load();
   }
 
-  async function handleUpdateQuestionCounts(qId: number, total: number, done: number) {
-    await api.updateQuestionType(qId, { total_questions: total, done_questions: done });
+  async function handleEditExercise(exId: number, name: string, total: number, done: number) {
+    const newTot = prompt(`Total questions for ${name}:`, String(total));
+    if (newTot === null || isNaN(Number(newTot))) return;
+    await api.updateExercise(exId, { total_questions: Number(newTot), done_questions: done });
     await load();
   }
 
-  async function handleDeleteQType(qId: number) {
-    await api.deleteQuestionType(qId);
+  async function handleDeleteExercise(exId: number) {
+    await api.deleteExercise(exId);
     await load();
   }
 
@@ -126,9 +143,9 @@ export default function SubjectsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold text-slate-900">Subjects, Lessons & Question Types</h2>
+        <h2 className="text-2xl font-bold text-slate-900">Subjects & Lessons</h2>
         <p className="text-sm text-slate-500">
-          Create subjects/lessons, mark low-priority ones as <strong>Skipped</strong>, and update question counts.
+          Track questions directly on each lesson, or add exercises (like <strong>Ex 1.1, 1.2</strong>) for Math.
         </p>
       </div>
 
@@ -233,16 +250,26 @@ export default function SubjectsPage() {
               min={1}
               value={newLessonNum}
               onChange={(e) => setNewLessonNum(Number(e.target.value))}
-              className="w-20 px-2.5 py-1.5 border border-slate-300 rounded-lg text-sm"
+              className="w-16 px-2.5 py-1.5 border border-slate-300 rounded-lg text-sm"
               title="Chapter Number"
             />
             <input
               type="text"
-              placeholder={`Add lesson to ${currentSubject.name}...`}
+              placeholder={`Lesson title in ${currentSubject.name}...`}
               value={newLessonTitle}
               onChange={(e) => setNewLessonTitle(e.target.value)}
               className="px-3 py-1.5 border border-slate-300 rounded-lg text-sm flex-1 min-w-[200px]"
             />
+            <label className="text-xs text-slate-600 flex items-center gap-1">
+              Questions:
+              <input
+                type="number"
+                min={0}
+                value={newLessonTotal}
+                onChange={(e) => setNewLessonTotal(Number(e.target.value))}
+                className="w-16 px-2 py-1.5 border border-slate-300 rounded-lg text-sm"
+              />
+            </label>
             <select
               value={newLessonPriority}
               onChange={(e) => setNewLessonPriority(e.target.value)}
@@ -252,14 +279,6 @@ export default function SubjectsPage() {
               <option value="medium">Medium Priority</option>
               <option value="low">Low Priority</option>
             </select>
-            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 px-2">
-              <input
-                type="checkbox"
-                checked={createDefaults}
-                onChange={(e) => setCreateDefaults(e.target.checked)}
-              />
-              Auto-add MCQ/VSA/SA/LA/HOTS
-            </label>
             <button
               type="submit"
               className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold"
@@ -271,7 +290,7 @@ export default function SubjectsPage() {
           {/* Lessons List */}
           <div className="space-y-3">
             {currentSubject.lessons.map((lesson) => {
-              const isExpanded = expandedLessonIds[lesson.id] ?? true;
+              const isExpanded = expandedLessonIds[lesson.id] ?? lesson.has_exercises;
               const isSkipped = lesson.status === 'skipped' || currentSubject.status === 'skipped';
 
               return (
@@ -281,28 +300,76 @@ export default function SubjectsPage() {
                     isSkipped ? 'border-slate-200 opacity-70' : 'border-slate-200'
                   }`}
                 >
-                  <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/70 border-b border-slate-100">
-                    <button
-                      onClick={() =>
-                        setExpandedLessonIds((prev) => ({ ...prev, [lesson.id]: !isExpanded }))
-                      }
-                      className="flex items-center gap-2 text-left"
-                    >
-                      {isExpanded ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
-                      <span className="font-bold text-slate-900">
-                        Ch {lesson.chapter_number}: {lesson.title}
-                      </span>
-                      {lesson.status === 'skipped' && (
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-200 text-slate-700">
-                          Skipped (Not Preparing)
-                        </span>
+                  <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/70">
+                    <div className="flex items-center gap-2">
+                      {lesson.has_exercises && (
+                        <button
+                          onClick={() =>
+                            setExpandedLessonIds((prev) => ({ ...prev, [lesson.id]: !isExpanded }))
+                          }
+                          className="p-0.5 text-slate-500 hover:text-slate-800"
+                        >
+                          {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                        </button>
                       )}
-                    </button>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-slate-900">
+                            Ch {lesson.chapter_number}: {lesson.title}
+                          </span>
+                          {lesson.status === 'skipped' && (
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                              Skipped (Not Preparing)
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1 flex items-center gap-3 text-xs text-slate-500">
+                          <span>
+                            Done: <strong className="text-slate-800">{lesson.done_questions}</strong> / {lesson.total_questions} ({lesson.percent}%)
+                          </span>
+                          {lesson.has_exercises && (
+                            <span className="text-indigo-600 font-medium">{lesson.exercises.length} exercises</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
 
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <span className="text-xs font-semibold text-slate-600">
-                        {lesson.done_questions} / {lesson.total_questions} done ({lesson.percent}%)
-                      </span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {!lesson.has_exercises && (
+                        <div className="flex items-center gap-1 mr-1">
+                          <button
+                            onClick={() => handleIncrementLesson(lesson.id, -1)}
+                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-white text-slate-600"
+                            title="Decrease done"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleIncrementLesson(lesson.id, 1)}
+                            className="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white"
+                            title="Mark 1 done"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleEditLessonCounts(lesson.id, lesson.total_questions, lesson.done_questions)}
+                            className="text-xs px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      )}
+
+                      <button
+                        onClick={() => {
+                          setExFormLessonId(exFormLessonId === lesson.id ? null : lesson.id);
+                          setExpandedLessonIds((prev) => ({ ...prev, [lesson.id]: true }));
+                        }}
+                        className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                      >
+                        + Exercise
+                      </button>
+
                       <button
                         onClick={() => handleToggleLessonStatus(lesson.id, lesson.status)}
                         className={`text-xs font-semibold px-2.5 py-1 rounded-lg border ${
@@ -313,12 +380,7 @@ export default function SubjectsPage() {
                       >
                         {lesson.status === 'active' ? 'Mark Skip' : 'Mark Prepare'}
                       </button>
-                      <button
-                        onClick={() => setQFormLessonId(qFormLessonId === lesson.id ? null : lesson.id)}
-                        className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
-                      >
-                        + Question Type
-                      </button>
+
                       <button
                         onClick={() => handleDeleteLesson(lesson.id)}
                         className="text-slate-400 hover:text-rose-600 p-1"
@@ -329,18 +391,27 @@ export default function SubjectsPage() {
                     </div>
                   </div>
 
-                  {isExpanded && (
-                    <div className="p-4 space-y-3">
-                      {qFormLessonId === lesson.id && (
+                  {/* Progress bar on lesson */}
+                  <div className="h-1.5 bg-slate-100">
+                    <div
+                      className="h-full bg-indigo-600 transition-all"
+                      style={{ width: `${lesson.percent}%` }}
+                    />
+                  </div>
+
+                  {/* Optional Exercises (e.g. Math 1.1, 1.2) */}
+                  {(isExpanded || exFormLessonId === lesson.id) && (lesson.has_exercises || exFormLessonId === lesson.id) && (
+                    <div className="p-4 space-y-3 border-t border-slate-100">
+                      {exFormLessonId === lesson.id && (
                         <form
-                          onSubmit={(e) => handleAddQuestionType(e, lesson.id)}
+                          onSubmit={(e) => handleAddExercise(e, lesson.id)}
                           className="flex flex-wrap items-center gap-2 bg-indigo-50/70 p-3 rounded-xl border border-indigo-100"
                         >
                           <input
                             type="text"
-                            placeholder="Type (e.g. MCQ, VSA, SA)"
-                            value={qName}
-                            onChange={(e) => setQName(e.target.value)}
+                            placeholder="Exercise (e.g. Ex 1.1)"
+                            value={exName}
+                            onChange={(e) => setExName(e.target.value)}
                             className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs w-36"
                           />
                           <label className="text-xs text-slate-600 flex items-center gap-1">
@@ -348,8 +419,8 @@ export default function SubjectsPage() {
                             <input
                               type="number"
                               min={0}
-                              value={qTotal}
-                              onChange={(e) => setQTotal(Number(e.target.value))}
+                              value={exTotal}
+                              onChange={(e) => setExTotal(Number(e.target.value))}
                               className="w-16 px-2 py-1 border border-slate-300 rounded-lg text-xs"
                             />
                           </label>
@@ -358,8 +429,8 @@ export default function SubjectsPage() {
                             <input
                               type="number"
                               min={0}
-                              value={qDone}
-                              onChange={(e) => setQDone(Number(e.target.value))}
+                              value={exDone}
+                              onChange={(e) => setExDone(Number(e.target.value))}
                               className="w-16 px-2 py-1 border border-slate-300 rounded-lg text-xs"
                             />
                           </label>
@@ -372,58 +443,51 @@ export default function SubjectsPage() {
                         </form>
                       )}
 
-                      {lesson.question_types.length === 0 ? (
-                        <p className="text-xs text-slate-400">No question types yet. Click "+ Question Type" to add.</p>
-                      ) : (
+                      {lesson.exercises.length > 0 && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                          {lesson.question_types.map((qt) => (
+                          {lesson.exercises.map((ex) => (
                             <div
-                              key={qt.id}
+                              key={ex.id}
                               className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-3"
                             >
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between text-sm">
-                                  <span className="font-bold text-slate-800">{qt.name}</span>
+                                  <span className="font-bold text-slate-800">{ex.name}</span>
                                   <span className="text-xs font-semibold text-slate-500">
-                                    {qt.done_questions} / {qt.total_questions} ({qt.percent}%)
+                                    {ex.done_questions} / {ex.total_questions} ({ex.percent}%)
                                   </span>
                                 </div>
                                 <div className="mt-1.5 h-1.5 bg-slate-100 rounded-full overflow-hidden">
                                   <div
                                     className="h-full bg-indigo-600 rounded-full"
-                                    style={{ width: `${qt.percent}%` }}
+                                    style={{ width: `${ex.percent}%` }}
                                   />
                                 </div>
                               </div>
 
                               <div className="flex items-center gap-1">
                                 <button
-                                  onClick={() => handleIncrement(qt.id, -1)}
+                                  onClick={() => handleIncrementExercise(ex.id, -1)}
                                   className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600"
                                   title="Decrease done"
                                 >
                                   <Minus className="w-3.5 h-3.5" />
                                 </button>
                                 <button
-                                  onClick={() => handleIncrement(qt.id, 1)}
+                                  onClick={() => handleIncrementExercise(ex.id, 1)}
                                   className="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white"
                                   title="Mark 1 done"
                                 >
                                   <Plus className="w-3.5 h-3.5" />
                                 </button>
                                 <button
-                                  onClick={() => {
-                                    const newTot = prompt(`Total questions for ${qt.name}:`, String(qt.total_questions));
-                                    if (newTot !== null && !isNaN(Number(newTot))) {
-                                      handleUpdateQuestionCounts(qt.id, Number(newTot), qt.done_questions);
-                                    }
-                                  }}
+                                  onClick={() => handleEditExercise(ex.id, ex.name, ex.total_questions, ex.done_questions)}
                                   className="text-[11px] px-2 py-1 rounded border border-slate-200 hover:bg-slate-50 text-slate-600"
                                 >
                                   Edit
                                 </button>
                                 <button
-                                  onClick={() => handleDeleteQType(qt.id)}
+                                  onClick={() => handleDeleteExercise(ex.id)}
                                   className="p-1 text-slate-400 hover:text-rose-600"
                                   title="Delete"
                                 >

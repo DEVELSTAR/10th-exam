@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { CalendarCheck2, CheckCircle2, Clock, Ban, Plus, Flame, RotateCcw } from 'lucide-react';
 import { api, COLOR_MAP } from '../lib/api';
-import type { TodayPlanResponse } from '../types';
+import type { TodayPlanResponse, TodayPlanTask } from '../types';
 
 export default function TodayPlanPage() {
   const [data, setData] = useState<TodayPlanResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [busyId, setBusyId] = useState<number | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
 
   async function load() {
     try {
@@ -25,15 +25,20 @@ export default function TodayPlanPage() {
     load();
   }, []);
 
-  async function handleIncrement(qtypeId: number, delta: number) {
+  async function handleIncrement(task: TodayPlanTask, delta: number) {
+    const key = `${task.item_type}-${task.item_id}`;
     try {
-      setBusyId(qtypeId);
-      await api.incrementQuestionType(qtypeId, delta);
+      setBusyKey(key);
+      if (task.item_type === 'exercise') {
+        await api.incrementExercise(task.item_id, delta);
+      } else {
+        await api.incrementLesson(task.item_id, delta);
+      }
       await load();
     } catch (e: any) {
       alert(e.message);
     } finally {
-      setBusyId(null);
+      setBusyKey(null);
     }
   }
 
@@ -64,7 +69,7 @@ export default function TodayPlanPage() {
       <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-5">
         <p className="font-semibold">Could not load Today's Plan</p>
         <p className="text-sm mt-1">{error}</p>
-        <p className="text-xs mt-2 text-rose-600">Make sure MySQL is running and seeded with <code>schema.sql</code>.</p>
+        <p className="text-xs mt-2 text-rose-600">Make sure MySQL is running and seeded with <code>schema.sql</code> and <code>seed.sql</code>.</p>
       </div>
     );
   }
@@ -75,7 +80,6 @@ export default function TodayPlanPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
@@ -124,7 +128,7 @@ export default function TodayPlanPage() {
         </div>
       </div>
 
-      {/* 3 Status Cards: Done / Left / Skipped */}
+      {/* 3 Status Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
           <div className="flex items-center justify-between text-emerald-700 font-semibold text-sm">
@@ -132,9 +136,7 @@ export default function TodayPlanPage() {
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div className="text-3xl font-bold text-slate-900 mt-2">{data.active_done}</div>
-          <p className="text-xs text-slate-500 mt-1">
-            Includes {data.done_today} completed today
-          </p>
+          <p className="text-xs text-slate-500 mt-1">Includes {data.done_today} completed today</p>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
@@ -143,9 +145,7 @@ export default function TodayPlanPage() {
             <Clock className="w-5 h-5" />
           </div>
           <div className="text-3xl font-bold text-slate-900 mt-2">{data.active_left}</div>
-          <p className="text-xs text-slate-500 mt-1">
-            Out of {data.active_total} active questions
-          </p>
+          <p className="text-xs text-slate-500 mt-1">Out of {data.active_total} active questions</p>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
@@ -155,20 +155,18 @@ export default function TodayPlanPage() {
           </div>
           <div className="text-3xl font-bold text-slate-900 mt-2">{data.skipped_total}</div>
           <p className="text-xs text-slate-500 mt-1">
-            {data.skipped_lessons.length} skipped lesson(s) excluded from target
+            {data.skipped_lessons.length} skipped lesson(s) excluded
           </p>
         </div>
       </div>
 
       {/* Recommended Tasks Today */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-lg font-bold text-slate-900">What to Practice Today</h3>
-            <p className="text-xs text-slate-500">
-              Prioritized by chapter priority & subject order. Click +1 or +5 as you finish questions.
-            </p>
-          </div>
+        <div className="mb-4">
+          <h3 className="text-lg font-bold text-slate-900">What to Practice Today</h3>
+          <p className="text-xs text-slate-500">
+            Prioritized by chapter priority & subject order. Click +1 or +5 as you finish questions.
+          </p>
         </div>
 
         {data.recommended_today.length === 0 ? (
@@ -179,9 +177,10 @@ export default function TodayPlanPage() {
           <div className="divide-y divide-slate-100">
             {data.recommended_today.map((task) => {
               const colors = COLOR_MAP[task.subject_color] || COLOR_MAP.indigo;
+              const key = `${task.item_type}-${task.item_id}`;
               return (
                 <div
-                  key={task.question_type_id}
+                  key={key}
                   className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="space-y-1">
@@ -189,8 +188,9 @@ export default function TodayPlanPage() {
                       <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${colors.light} ${colors.text}`}>
                         {task.subject_name}
                       </span>
-                      <span className="text-xs font-medium text-slate-500">
+                      <span className="text-sm font-bold text-slate-900">
                         Ch {task.chapter_number}: {task.lesson_title}
+                        {task.exercise_name ? ` — ${task.exercise_name}` : ''}
                       </span>
                       {task.lesson_priority === 'high' && (
                         <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-rose-50 text-rose-700">
@@ -199,7 +199,6 @@ export default function TodayPlanPage() {
                       )}
                     </div>
                     <div className="flex items-center gap-3 text-sm">
-                      <span className="font-bold text-slate-900">{task.question_type_name}</span>
                       <span className="text-slate-500">
                         Done: <strong className="text-slate-800">{task.done_questions}</strong> / {task.total_questions}
                       </span>
@@ -211,16 +210,16 @@ export default function TodayPlanPage() {
 
                   <div className="flex items-center gap-2">
                     <button
-                      disabled={busyId === task.question_type_id}
-                      onClick={() => handleIncrement(task.question_type_id, 1)}
+                      disabled={busyKey === key}
+                      onClick={() => handleIncrement(task, 1)}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-50"
                     >
                       <Plus className="w-3.5 h-3.5" /> 1 Done
                     </button>
                     {task.left_questions >= 5 && (
                       <button
-                        disabled={busyId === task.question_type_id}
-                        onClick={() => handleIncrement(task.question_type_id, 5)}
+                        disabled={busyKey === key}
+                        onClick={() => handleIncrement(task, 5)}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50"
                       >
                         +5 Done

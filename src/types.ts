@@ -1,7 +1,7 @@
 export type ItemStatus = 'active' | 'skipped';
 export type LessonPriority = 'high' | 'medium' | 'low';
 
-export interface QuestionType {
+export interface Exercise {
   id: number;
   lesson_id: number;
   name: string;
@@ -19,7 +19,8 @@ export interface Lesson {
   status: ItemStatus;
   priority: LessonPriority;
   notes: string | null;
-  question_types: QuestionType[];
+  exercises: Exercise[];
+  has_exercises: boolean;
   total_questions: number;
   done_questions: number;
   left_questions: number;
@@ -79,8 +80,9 @@ export interface DashboardSummary {
 }
 
 export interface TodayPlanTask {
-  question_type_id: number;
-  question_type_name: string;
+  item_type: 'exercise' | 'lesson';
+  item_id: number;
+  exercise_name: string | null;
   total_questions: number;
   done_questions: number;
   left_questions: number;

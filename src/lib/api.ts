@@ -29,15 +29,17 @@ export const api = {
     request('/api/lessons', { method: 'POST', body: JSON.stringify(payload) }),
   updateLesson: (id: number, payload: Record<string, unknown>) =>
     request(`/api/lessons/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  incrementLesson: (id: number, delta: number) =>
+    request(`/api/lessons/${id}/increment`, { method: 'POST', body: JSON.stringify({ delta }) }),
   deleteLesson: (id: number) => request(`/api/lessons/${id}`, { method: 'DELETE' }),
 
-  createQuestionType: (payload: Record<string, unknown>) =>
-    request('/api/questions', { method: 'POST', body: JSON.stringify(payload) }),
-  updateQuestionType: (id: number, payload: Record<string, unknown>) =>
-    request(`/api/questions/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
-  incrementQuestionType: (id: number, delta: number) =>
-    request(`/api/questions/${id}/increment`, { method: 'POST', body: JSON.stringify({ delta }) }),
-  deleteQuestionType: (id: number) => request(`/api/questions/${id}`, { method: 'DELETE' }),
+  createExercise: (payload: Record<string, unknown>) =>
+    request('/api/exercises', { method: 'POST', body: JSON.stringify(payload) }),
+  updateExercise: (id: number, payload: Record<string, unknown>) =>
+    request(`/api/exercises/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  incrementExercise: (id: number, delta: number) =>
+    request(`/api/exercises/${id}/increment`, { method: 'POST', body: JSON.stringify({ delta }) }),
+  deleteExercise: (id: number) => request(`/api/exercises/${id}`, { method: 'DELETE' }),
 
   askAiCoach: (payload: { prompt: string; subject?: string; lesson?: string; question_type?: string }) =>
     request<{ reply: string; model: string }>('/api/ai/study-helper', {

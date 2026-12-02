@@ -3,20 +3,20 @@ import pool from '../config/db.js';
 
 const router = Router();
 
-// GET /api/subjects - full tree of subjects -> lessons -> question_types
+// GET /api/subjects - full tree of subjects -> lessons -> optional exercises
 router.get('/', async (req, res) => {
   try {
     const [subjects] = await pool.query('SELECT * FROM subjects ORDER BY sort_order ASC, id ASC');
     const [lessons] = await pool.query('SELECT * FROM lessons ORDER BY chapter_number ASC, id ASC');
-    const [qtypes] = await pool.query('SELECT * FROM question_types ORDER BY id ASC');
+    const [exercises] = await pool.query('SELECT * FROM exercises ORDER BY id ASC');
 
-    const qByLesson = new Map();
-    for (const q of qtypes) {
-      if (!qByLesson.has(q.lesson_id)) qByLesson.set(q.lesson_id, []);
-      const total = Number(q.total_questions);
-      const done = Number(q.done_questions);
-      qByLesson.get(q.lesson_id).push({
-        ...q,
+    const exByLesson = new Map();
+    for (const ex of exercises) {
+      if (!exByLesson.has(ex.lesson_id)) exByLesson.set(ex.lesson_id, []);
+      const total = Number(ex.total_questions);
+      const done = Number(ex.done_questions);
+      exByLesson.get(ex.lesson_id).push({
+        ...ex,
         left_questions: Math.max(0, total - done),
         percent: total > 0 ? Math.round((done / total) * 100) : 0,
       });
@@ -25,12 +25,19 @@ router.get('/', async (req, res) => {
     const lBySubject = new Map();
     for (const l of lessons) {
       if (!lBySubject.has(l.subject_id)) lBySubject.set(l.subject_id, []);
-      const qtList = qByLesson.get(l.id) || [];
-      const totalQ = qtList.reduce((acc, q) => acc + Number(q.total_questions), 0);
-      const doneQ = qtList.reduce((acc, q) => acc + Number(q.done_questions), 0);
+      const exList = exByLesson.get(l.id) || [];
+      const hasExercises = exList.length > 0;
+      const totalQ = hasExercises
+        ? exList.reduce((acc, ex) => acc + Number(ex.total_questions), 0)
+        : Number(l.total_questions || 0);
+      const doneQ = hasExercises
+        ? exList.reduce((acc, ex) => acc + Number(ex.done_questions), 0)
+        : Number(l.done_questions || 0);
+
       lBySubject.get(l.subject_id).push({
         ...l,
-        question_types: qtList,
+        exercises: exList,
+        has_exercises: hasExercises,
         total_questions: totalQ,
         done_questions: doneQ,
         left_questions: Math.max(0, totalQ - doneQ),

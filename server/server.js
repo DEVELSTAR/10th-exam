@@ -8,7 +8,7 @@ import { testConnection } from './config/db.js';
 import dashboardRoutes from './routes/dashboard.js';
 import subjectsRoutes from './routes/subjects.js';
 import lessonsRoutes from './routes/lessons.js';
-import questionsRoutes from './routes/questions.js';
+import exercisesRoutes from './routes/exercises.js';
 import aiRoutes, { getGeminiApiKey } from './routes/ai.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -46,7 +46,7 @@ app.get('/api/db-status', async (req, res) => {
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/subjects', subjectsRoutes);
 app.use('/api/lessons', lessonsRoutes);
-app.use('/api/questions', questionsRoutes);
+app.use('/api/exercises', exercisesRoutes);
 app.use('/api/ai', aiRoutes);
 
 // Serve built React frontend in production / cPanel single-port mode

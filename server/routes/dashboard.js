@@ -17,6 +17,39 @@ function getTodayIST() {
   return ist.toISOString().slice(0, 10);
 }
 
+async function getLessonAggregates() {
+  const [rows] = await pool.query(`
+    SELECT
+      s.id AS subject_id,
+      s.name AS subject_name,
+      s.color AS subject_color,
+      s.status AS subject_status,
+      s.sort_order,
+      l.id AS lesson_id,
+      l.chapter_number,
+      l.title AS lesson_title,
+      l.status AS lesson_status,
+      l.priority AS lesson_priority,
+      l.total_questions AS lesson_total,
+      l.done_questions AS lesson_done,
+      COUNT(ex.id) AS exercise_count,
+      COALESCE(SUM(ex.total_questions), 0) AS ex_total,
+      COALESCE(SUM(ex.done_questions), 0) AS ex_done
+    FROM subjects s
+    LEFT JOIN lessons l ON l.subject_id = s.id
+    LEFT JOIN exercises ex ON ex.lesson_id = l.id
+    GROUP BY s.id, l.id
+    ORDER BY s.sort_order ASC, s.id ASC, l.chapter_number ASC, l.id ASC
+  `);
+
+  return rows.map((r) => {
+    const hasExercises = Number(r.exercise_count) > 0;
+    const total = hasExercises ? Number(r.ex_total) : Number(r.lesson_total || 0);
+    const done = hasExercises ? Number(r.ex_done) : Number(r.lesson_done || 0);
+    return { ...r, has_exercises: hasExercises, total_questions: total, done_questions: done };
+  });
+}
+
 // GET /api/dashboard/summary
 router.get('/summary', async (req, res) => {
   try {
@@ -28,22 +61,7 @@ router.get('/summary', async (req, res) => {
     const daysLeftToTarget = daysBetween(today, targetDate);
     const daysLeftToExam = daysBetween(today, examDate);
 
-    const [rows] = await pool.query(`
-      SELECT
-        s.id AS subject_id,
-        s.name AS subject_name,
-        s.color AS subject_color,
-        s.status AS subject_status,
-        l.id AS lesson_id,
-        l.status AS lesson_status,
-        COALESCE(SUM(qt.total_questions), 0) AS total_questions,
-        COALESCE(SUM(qt.done_questions), 0) AS done_questions
-      FROM subjects s
-      LEFT JOIN lessons l ON l.subject_id = s.id
-      LEFT JOIN question_types qt ON qt.lesson_id = l.id
-      GROUP BY s.id, l.id
-      ORDER BY s.sort_order ASC, s.id ASC
-    `);
+    const rows = await getLessonAggregates();
 
     const subjectMap = new Map();
     let activeTotal = 0;
@@ -69,20 +87,18 @@ router.get('/summary', async (req, res) => {
       const subj = subjectMap.get(r.subject_id);
       if (r.lesson_id) {
         const isSkipped = r.subject_status === 'skipped' || r.lesson_status === 'skipped';
-        const tot = Number(r.total_questions || 0);
-        const done = Number(r.done_questions || 0);
         if (isSkipped) {
           subj.skipped_lessons += 1;
-          subj.skipped_total += tot;
+          subj.skipped_total += r.total_questions;
           skippedLessons += 1;
-          skippedTotal += tot;
+          skippedTotal += r.total_questions;
         } else {
           subj.active_lessons += 1;
-          subj.active_total += tot;
-          subj.active_done += done;
+          subj.active_total += r.total_questions;
+          subj.active_done += r.done_questions;
           activeLessons += 1;
-          activeTotal += tot;
-          activeDone += done;
+          activeTotal += r.total_questions;
+          activeDone += r.done_questions;
         }
       }
     }
@@ -106,7 +122,7 @@ router.get('/summary', async (req, res) => {
     res.json({
       today,
       settings: {
-        student_name: settings?.student_name || 'Ayan',
+        student_name: settings?.student_name || 'Brother',
         target_completion_date: targetDate,
         exam_start_date: examDate,
         daily_goal_override: settings?.daily_goal_override || null,
@@ -140,13 +156,13 @@ router.get('/today', async (req, res) => {
     const targetDate = settings?.target_completion_date || '2027-01-31';
     const daysLeftToTarget = daysBetween(today, targetDate);
 
-    // Fetch all question types with lesson & subject context
-    const [allRows] = await pool.query(`
+    const lessonRows = await getLessonAggregates();
+    const [exerciseRows] = await pool.query(`
       SELECT
-        qt.id AS question_type_id,
-        qt.name AS question_type_name,
-        qt.total_questions,
-        qt.done_questions,
+        ex.id AS exercise_id,
+        ex.name AS exercise_name,
+        ex.total_questions,
+        ex.done_questions,
         l.id AS lesson_id,
         l.chapter_number,
         l.title AS lesson_title,
@@ -155,39 +171,84 @@ router.get('/today', async (req, res) => {
         s.id AS subject_id,
         s.name AS subject_name,
         s.color AS subject_color,
-        s.status AS subject_status
-      FROM question_types qt
-      JOIN lessons l ON qt.lesson_id = l.id
+        s.status AS subject_status,
+        s.sort_order
+      FROM exercises ex
+      JOIN lessons l ON ex.lesson_id = l.id
       JOIN subjects s ON l.subject_id = s.id
-      ORDER BY
-        FIELD(l.priority, 'high', 'medium', 'low'),
-        s.sort_order ASC,
-        l.chapter_number ASC,
-        qt.id ASC
+      ORDER BY FIELD(l.priority, 'high', 'medium', 'low'), s.sort_order ASC, l.chapter_number ASC, ex.id ASC
     `);
 
     let activeTotal = 0;
     let activeDone = 0;
     let skippedTotal = 0;
-    const pendingTasks = [];
 
-    for (const r of allRows) {
+    for (const r of lessonRows) {
+      if (!r.lesson_id) continue;
       const isSkipped = r.subject_status === 'skipped' || r.lesson_status === 'skipped';
-      const tot = Number(r.total_questions);
-      const done = Number(r.done_questions);
       if (isSkipped) {
-        skippedTotal += tot;
+        skippedTotal += r.total_questions;
       } else {
-        activeTotal += tot;
-        activeDone += done;
-        if (tot > done) {
-          pendingTasks.push({
-            ...r,
-            left_questions: tot - done,
-          });
-        }
+        activeTotal += r.total_questions;
+        activeDone += r.done_questions;
       }
     }
+
+    // Build unified pending tasks (exercises for lessons that have exercises, or lessons directly)
+    const pendingTasks = [];
+    for (const ex of exerciseRows) {
+      const isSkipped = ex.subject_status === 'skipped' || ex.lesson_status === 'skipped';
+      const tot = Number(ex.total_questions);
+      const done = Number(ex.done_questions);
+      if (!isSkipped && tot > done) {
+        pendingTasks.push({
+          item_type: 'exercise',
+          item_id: ex.exercise_id,
+          exercise_name: ex.exercise_name,
+          lesson_id: ex.lesson_id,
+          chapter_number: ex.chapter_number,
+          lesson_title: ex.lesson_title,
+          lesson_priority: ex.lesson_priority,
+          subject_id: ex.subject_id,
+          subject_name: ex.subject_name,
+          subject_color: ex.subject_color,
+          total_questions: tot,
+          done_questions: done,
+          left_questions: tot - done,
+        });
+      }
+    }
+
+    for (const l of lessonRows) {
+      if (!l.lesson_id || l.has_exercises) continue;
+      const isSkipped = l.subject_status === 'skipped' || l.lesson_status === 'skipped';
+      const left = l.total_questions - l.done_questions;
+      if (!isSkipped && left > 0) {
+        pendingTasks.push({
+          item_type: 'lesson',
+          item_id: l.lesson_id,
+          exercise_name: null,
+          lesson_id: l.lesson_id,
+          chapter_number: l.chapter_number,
+          lesson_title: l.lesson_title,
+          lesson_priority: l.lesson_priority,
+          subject_id: l.subject_id,
+          subject_name: l.subject_name,
+          subject_color: l.subject_color,
+          total_questions: l.total_questions,
+          done_questions: l.done_questions,
+          left_questions: left,
+        });
+      }
+    }
+
+    // Sort unified tasks by priority then subject order
+    const priorityRank = { high: 0, medium: 1, low: 2 };
+    pendingTasks.sort((a, b) => {
+      const pDiff = (priorityRank[a.lesson_priority] ?? 1) - (priorityRank[b.lesson_priority] ?? 1);
+      if (pDiff !== 0) return pDiff;
+      return a.subject_id - b.subject_id || a.chapter_number - b.chapter_number;
+    });
 
     const activeLeft = Math.max(0, activeTotal - activeDone);
     const computedDailyTarget = activeLeft === 0 ? 0 : Math.ceil(activeLeft / daysLeftToTarget);
@@ -200,7 +261,6 @@ router.get('/today', async (req, res) => {
     const doneToday = Math.max(0, Number(todayRow?.done_today || 0));
     const leftToday = Math.max(0, dailyTarget - doneToday);
 
-    // Allocate today's recommended questions from pendingTasks up to leftToday (or dailyTarget)
     let budget = leftToday > 0 ? leftToday : dailyTarget;
     const recommendedToday = [];
     for (const task of pendingTasks) {
@@ -214,31 +274,30 @@ router.get('/today', async (req, res) => {
       if (recommendedToday.length >= 12) break;
     }
 
-    // Skipped lessons and subjects for transparency ("what can be skipped / not to prepare")
     const [skippedSubjects] = await pool.query(
       `SELECT id, name, color FROM subjects WHERE status = 'skipped' ORDER BY sort_order ASC`
     );
-    const [skippedLessons] = await pool.query(`
-      SELECT
-        l.id, l.chapter_number, l.title, l.subject_id,
-        s.name AS subject_name, s.color AS subject_color,
-        COALESCE(SUM(qt.total_questions), 0) AS total_questions
-      FROM lessons l
-      JOIN subjects s ON l.subject_id = s.id
-      LEFT JOIN question_types qt ON qt.lesson_id = l.id
-      WHERE l.status = 'skipped' OR s.status = 'skipped'
-      GROUP BY l.id
-      ORDER BY s.sort_order ASC, l.chapter_number ASC
-    `);
 
-    // Last 7 days activity
-    const [recentLogs] = await pool.query(`
-      SELECT log_date, SUM(questions_delta) AS count
-      FROM daily_progress_logs
-      WHERE log_date >= DATE_SUB(?, INTERVAL 6 DAY)
-      GROUP BY log_date
-      ORDER BY log_date ASC
-    `, [today]);
+    const skippedLessons = lessonRows
+      .filter((l) => l.lesson_id && (l.lesson_status === 'skipped' || l.subject_status === 'skipped'))
+      .map((l) => ({
+        id: l.lesson_id,
+        chapter_number: l.chapter_number,
+        title: l.lesson_title,
+        subject_id: l.subject_id,
+        subject_name: l.subject_name,
+        subject_color: l.subject_color,
+        total_questions: l.total_questions,
+      }));
+
+    const [recentLogs] = await pool.query(
+      `SELECT log_date, SUM(questions_delta) AS count
+       FROM daily_progress_logs
+       WHERE log_date >= DATE_SUB(?, INTERVAL 6 DAY)
+       GROUP BY log_date
+       ORDER BY log_date ASC`,
+      [today]
+    );
 
     res.json({
       today,
