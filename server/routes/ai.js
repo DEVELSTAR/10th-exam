@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
@@ -50,8 +49,7 @@ export function getGeminiApiKey() {
 
 const DEFAULT_MODELS = [
   'gemini-3.1-flash-lite',
-  'gemini-3.8-flash',
-  'gemini-3.7-flash',
+  'gemini-flash-latest',
   'gemini-2.5-flash',
 ];
 
@@ -89,19 +87,41 @@ router.post('/study-helper', async (req, res) => {
       ? `[Study Context: ${contextLines.join(' | ')}]\n\nStudent Question: ${prompt.trim()}`
       : prompt.trim();
 
-    const genAI = new GoogleGenerativeAI(apiKey);
     const preferredModel = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
     const modelsToTry = [preferredModel, ...DEFAULT_MODELS.filter((m) => m !== preferredModel)];
 
     let lastError = null;
     for (const modelName of modelsToTry) {
       try {
-        const model = genAI.getGenerativeModel({
-          model: modelName,
-          systemInstruction: SYSTEM_INSTRUCTION,
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-goog-api-key': apiKey,
+          },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: SYSTEM_INSTRUCTION }],
+            },
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: fullPrompt }],
+              },
+            ],
+          }),
         });
-        const result = await model.generateContent(fullPrompt);
-        const reply = result.response.text();
+
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data?.error?.message || `HTTP ${response.status}`);
+        }
+
+        const reply = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
+        if (!reply) {
+          throw new Error('Empty response from Gemini');
+        }
         return res.json({ reply, model: modelName });
       } catch (err) {
         lastError = err;
