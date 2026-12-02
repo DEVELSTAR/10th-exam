@@ -106,7 +106,7 @@ router.get('/summary', async (req, res) => {
     res.json({
       today,
       settings: {
-        student_name: settings?.student_name || 'Brother',
+        student_name: settings?.student_name || 'Ayan',
         target_completion_date: targetDate,
         exam_start_date: examDate,
         daily_goal_override: settings?.daily_goal_override || null,

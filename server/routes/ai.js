@@ -49,8 +49,8 @@ export function getGeminiApiKey() {
 
 const DEFAULT_MODELS = [
   'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
   'gemini-flash-latest',
-  'gemini-2.5-flash',
 ];
 
 const SYSTEM_INSTRUCTION = `
