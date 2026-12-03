@@ -8,10 +8,7 @@ export default function SubjectsPage() {
   const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
   const [expandedLessonIds, setExpandedLessonIds] = useState<Record<number, boolean>>({});
   const [loading, setLoading] = useState(true);
-
-  // Add Subject form
-  const [newSubName, setNewSubName] = useState('');
-  const [newSubColor, setNewSubColor] = useState('indigo');
+  const [error, setError] = useState('');
 
   // Add Lesson form
   const [newLessonTitle, setNewLessonTitle] = useState('');
@@ -27,11 +24,14 @@ export default function SubjectsPage() {
 
   async function load() {
     try {
+      setError('');
       const list = await api.getSubjects();
       setSubjects(list);
       if (list.length > 0 && (!selectedSubjectId || !list.some((s) => s.id === selectedSubjectId))) {
         setSelectedSubjectId(list[0].id);
       }
+    } catch (e: any) {
+      setError(e.message || 'Failed to load subjects');
     } finally {
       setLoading(false);
     }
@@ -42,14 +42,6 @@ export default function SubjectsPage() {
   }, []);
 
   const currentSubject = subjects.find((s) => s.id === selectedSubjectId) || null;
-
-  async function handleAddSubject(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newSubName.trim()) return;
-    await api.createSubject({ name: newSubName, color: newSubColor });
-    setNewSubName('');
-    await load();
-  }
 
   async function handleToggleSubjectStatus(sub: Subject) {
     const next = sub.status === 'active' ? 'skipped' : 'active';
@@ -139,6 +131,14 @@ export default function SubjectsPage() {
   }
 
   if (loading) return <div className="text-slate-500 py-12 text-center">Loading subjects...</div>;
+  if (error) {
+    return (
+      <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-5">
+        <p className="font-semibold">Could not load Subjects</p>
+        <p className="text-sm mt-1">{error}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -149,8 +149,8 @@ export default function SubjectsPage() {
         </p>
       </div>
 
-      {/* Subject Tabs + Quick Add Subject */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
+      {/* Subject Tabs */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
         <div className="flex flex-wrap gap-2">
           {subjects.map((sub) => {
             const active = sub.id === selectedSubjectId;
@@ -173,31 +173,6 @@ export default function SubjectsPage() {
             );
           })}
         </div>
-
-        <form onSubmit={handleAddSubject} className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-          <input
-            type="text"
-            placeholder="New subject name..."
-            value={newSubName}
-            onChange={(e) => setNewSubName(e.target.value)}
-            className="px-3 py-1.5 border border-slate-300 rounded-lg text-sm flex-1 min-w-[180px]"
-          />
-          <select
-            value={newSubColor}
-            onChange={(e) => setNewSubColor(e.target.value)}
-            className="px-3 py-1.5 border border-slate-300 rounded-lg text-sm bg-white"
-          >
-            {Object.keys(COLOR_MAP).map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-          <button
-            type="submit"
-            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold"
-          >
-            <Plus className="w-4 h-4" /> Add Subject
-          </button>
-        </form>
       </div>
 
       {/* Selected Subject Details */}
