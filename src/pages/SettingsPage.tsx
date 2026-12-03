@@ -3,7 +3,7 @@ import { Save } from 'lucide-react';
 import { api } from '../lib/api';
 
 export default function SettingsPage() {
-  const [studentName, setStudentName] = useState('Brother');
+  const [studentName, setStudentName] = useState('Ayan');
   const [targetDate, setTargetDate] = useState('2027-01-31');
   const [examDate, setExamDate] = useState('2027-02-15');
   const [dailyOverride, setDailyOverride] = useState('');

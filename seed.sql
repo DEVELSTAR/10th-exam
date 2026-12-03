@@ -3,7 +3,7 @@
 
 -- Default Settings (60-day plan: Dec 2026 - Jan 2027)
 INSERT IGNORE INTO study_settings (id, student_name, target_completion_date, exam_start_date, daily_goal_override)
-VALUES (1, 'Brother', '2027-01-31', '2027-02-15', NULL);
+VALUES (1, 'Ayan', '2027-01-31', '2027-02-15', NULL);
 
 -- Seed 6 UP Board Class 10 Subjects
 INSERT INTO subjects (id, name, color, status, sort_order) VALUES

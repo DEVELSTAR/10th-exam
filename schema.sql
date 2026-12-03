@@ -3,7 +3,7 @@
 
 CREATE TABLE IF NOT EXISTS study_settings (
   id INT PRIMARY KEY DEFAULT 1,
-  student_name VARCHAR(100) NOT NULL DEFAULT 'Brother',
+  student_name VARCHAR(100) NOT NULL DEFAULT 'Ayan',
   target_completion_date DATE NOT NULL DEFAULT '2027-01-31',
   exam_start_date DATE NOT NULL DEFAULT '2027-02-15',
   daily_goal_override INT NULL,
